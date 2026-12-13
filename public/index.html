@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Katalog Produk &amp; Stok - Agen Telur Langgeng Abadi</title>
+  <style>
+
+    /* Mengatur tampilan dasar halaman agar nyaman dibaca */
+    body {
+      font-family: Arial, sans-serif;
+      margin: 24px;
+      background-color: #f6f7f9;
+      color: #222;
+    }
+    h1 {
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      color: #555;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+    /* Kotak pembungkus form dan tabel */
+    .card {
+      background: #fff;
+      padding: 18px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      margin-bottom: 20px;
+    }
+    /* Tata letak kolom input form secara responsif */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    input, select {
+      width: 100%;
+      padding: 8px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .btn-save {
+      background-color: #198754;
+      color: #fff;
+    }
+    .btn-cancel {
+      background-color: #6c757d;
+      color: #fff;
+      margin-left: 6px;
+    }
+    .btn-edit {
+      background-color: #0d6efd;
+      color: #fff;
+      margin-right: 4px;
+    }
+    .btn-delete {
+      background-color: #dc3545;
+      color: #fff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 10px;
+      text-align: left;
+      font-size: 14px;
+    }
+    th {
+      background-color: #eef1f5;
+    }
+    /* Warna hijau untuk keuntungan positif, dan untuk merah jika harga jual di bawah modal */
+    .profit-positive {
+      color: #198754;
+      font-weight: bold;
+    }
+    .profit-negative {
+      color: #dc3545;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>Agen Telur Langgeng Abadi</h1>
+  <p class="subtitle"> Katalog Produk, Manajemen Stok &amp; Margin Keuntungan</p>
+
+  <!-- Bagian Form untuk Tambah Produk Baru maupun Edit Produk -->
+  <div class="card">
+    <h2 id="form-title">Tambah Produk Baru</h2>
+    <form id="produk-form">
+
+      <!-- Input tersembunyi untuk menyimpan ID produk saat sedang mode Edit -->
+      <input type="hidden" id="produk-id" />
+
+      <div class="form-grid">
+        <div>
+          <label for="nama_produk">Nama Produk</label>
+          <input
+            type="text"
+            id="nama_produk"
+            placeholder="Contoh: Telur Ayam Negeri"
+            required
+          />
+        </div>
+
+        <div>
+          <label for="satuan">Satuan</label>
+          <!-- Pilihan satuan disesuaikan dengan kebutuhan agen telur: Peti, Tray, Kg -->
+          <select id="satuan" required>
+            <option value="Peti">Peti</option>
+            <option value="Tray">Tray</option>
+            <option value="Kg">Kg</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="harga_modal">Harga Modal (Rp)</label>
+          <input
+            type="number"
+            id="harga_modal"
+            min="0"
+            step="any"
+            placeholder="Contoh: 380000"
+            required
+          />
+        </div>
+
+        <div>
+          <label for="harga_jual">Harga Jual (Rp)</label>
+          <input
+            type="number"
+            id="harga_jual"
+            min="0"
+            step="any"
+            placeholder="Contoh: 405000"
+            required
+          />
+        </div>
+
+        <div>
+          <label for="stok">Stok</label>
+          <input
+            type="number"
+            id="stok"
+            min="0"
+            value="0"
+            required
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn-save" id="btn-submit">Simpan Produk</button>
+      <!-- Tombol Batal Edit hanya muncul saat form berada dalam mode Edit -->
+      <button type="button" class="btn-cancel" id="btn-cancel" style="display: none;">
+        Batal Edit
+      </button>
+    </form>
+  </div>
+
+  <!-- Bagian Tabel untuk menampilkan data produk & perhitungan margin otomatis -->
+  <div class="card">
+    <h2>Daftar Katalog Produk</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>Nama Produk</th>
+          <th>Satuan</th>
+          <th>Harga Modal</th>
+          <th>Harga Jual</th>
+          <th>Untung / Satuan</th>
+          <th>Margin (%)</th>
+          <th>Stok</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <!-- Isi baris tabel akan diisi secara dinamis oleh JavaScript -->
+      <tbody id="produk-tbody">
+        <tr>
+          <td colspan="9">Memuat data produk...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    // Alamat endpoint API di server.js
+    const API_URL = '/api/produk';
+
+    // Mengambil referensi elemen-elemen penting di halaman HTML
+    const form = document.getElementById('produk-form');
+    const formTitle = document.getElementById('form-title');
+    const btnSubmit = document.getElementById('btn-submit');
+    const btnCancel = document.getElementById('btn-cancel');
+    const tbody = document.getElementById('produk-tbody');
+
+    const inputId = document.getElementById('produk-id');
+    const inputNama = document.getElementById('nama_produk');
+    const inputSatuan = document.getElementById('satuan');
+    const inputModal = document.getElementById('harga_modal');
+    const inputJual = document.getElementById('harga_jual');
+    const inputStok = document.getElementById('stok');
+
+    // Fungsi bantuan untuk mengubah angka menjadi format Rupiah (contoh: Rp 25.000)
+    function formatRupiah(angka) {
+      return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0
+      }).format(Number(angka) || 0);
+    }
+
+    // [READ] Mengambil data dari GET /api/produk lalu menampilkannya ke tabel
+    async function muatProduk() {
+      try {
+        const response = await fetch(API_URL);
+        const data = await response.json();
+
+        // Jika tabel produk di database masih kosong
+        if (!Array.isArray(data) || data.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="9">Belum ada data produk telur.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = '';
+        data.forEach((item, index) => {
+          const modal = Number(item.harga_modal) || 0;
+          const jual = Number(item.harga_jual) || 0;
+
+          // Perhitungan otomatis keuntungan per satuan dan persentase margin
+          const untungSatuan = jual - modal;
+          const marginPersen = jual > 0 ? ((untungSatuan / jual) * 100).toFixed(1) : '0.0';
+          const kelasUntung = untungSatuan >= 0 ? 'profit-positive' : 'profit-negative';
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${index + 1}</td>
+            <td>${item.nama_produk}</td>
+            <td>${item.satuan}</td>
+            <td>${formatRupiah(modal)}</td>
+            <td>${formatRupiah(jual)}</td>
+            <td class="${kelasUntung}">${formatRupiah(untungSatuan)}</td>
+            <td class="${kelasUntung}">${marginPersen}%</td>
+            <td>${item.stok}</td>
+            <td>
+              <button class="btn-edit" onclick="mulaiEdit(${item.id})">Edit</button>
+              <button class="btn-delete" onclick="hapusProduk(${item.id}, '${item.nama_produk.replace(/'/g, "\\'")}')">Hapus</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (error) {
+        console.error('Gagal memuat produk:', error);
+        tbody.innerHTML = '<tr><td colspan="9">Gagal memuat data dari server.</td></tr>';
+      }
+    }
+
+    // Mengisi form dengan data produk yang dipilih saat tombol Edit diklik
+    window.mulaiEdit = async function (id) {
+      try {
+        const response = await fetch(API_URL);
+        const daftarProduk = await response.json();
+        const produkDipilih = daftarProduk.find((p) => p.id === id);
+
+        if (!produkDipilih) return;
+
+        inputId.value = produkDipilih.id;
+        inputNama.value = produkDipilih.nama_produk;
+        inputSatuan.value = produkDipilih.satuan;
+        inputModal.value = produkDipilih.harga_modal;
+        inputJual.value = produkDipilih.harga_jual;
+        inputStok.value = produkDipilih.stok;
+
+        // Mengubah judul dan tombol form menjadi mode Edit
+        formTitle.textContent = `Edit Produk #${produkDipilih.id}`;
+        btnSubmit.textContent = 'Update Produk';
+        btnCancel.style.display = 'inline-block';
+      } catch (error) {
+        alert('Gagal mengambil detail produk.');
+      }
+    };
+
+    // Mengembalikan form ke kondisi awal (mode Tambah Produk Baru)
+    function resetForm() {
+      form.reset();
+      inputId.value = '';
+      inputStok.value = 0;
+      formTitle.textContent = 'Tambah Produk Baru';
+      btnSubmit.textContent = 'Simpan Produk';
+      btnCancel.style.display = 'none';
+    }
+
+    btnCancel.addEventListener('click', resetForm);
+
+    // CREATE & UPDATE Mengirim data form ke POST /api/produk atau PUT /api/produk/:id
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); // Mencegah halaman ter-reload otomatis saat form dikirim
+
+      const payload = {
+        nama_produk: inputNama.value.trim(),
+        satuan: inputSatuan.value,
+        harga_modal: Number(inputModal.value),
+        harga_jual: Number(inputJual.value),
+        stok: Number(inputStok.value)
+      };
+
+      const id = inputId.value;
+      const isEdit = Boolean(id);
+
+      // Jika produk-id terisi berarti edit data (PUT), jika kosong berarti tambah baru (POST)
+      const url = isEdit ? `${API_URL}/${id}` : API_URL;
+      const method = isEdit ? 'PUT' : 'POST';
+
+      try {
+        const response = await fetch(url, {
+          method: method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const hasil = await response.json();
+        if (!response.ok) {
+          alert(hasil.error || 'Terjadi kesalahan saat menyimpan data.');
+          return;
+        }
+
+        alert(hasil.message || 'Data berhasil disimpan!');
+        resetForm();
+        muatProduk(); // Memperbarui tampilan tabel secara langsung
+      } catch (error) {
+        console.error('Error simpan produk:', error);
+        alert('Gagal terhubung ke server.');
+      }
+    });
+
+    //  Menghapus produk berdasarkan ID melalui DELETE /api/produk/:id
+    window.hapusProduk = async function (id, namaProduk) {
+      const yakin = confirm(`Yakin ingin menghapus produk "${namaProduk}"?`);
+      if (!yakin) return;
+
+      try {
+        const response = await fetch(`${API_URL}/${id}`, {
+          method: 'DELETE'
+        });
+        const hasil = await response.json();
+
+        if (!response.ok) {
+          alert(hasil.error || 'Gagal menghapus produk.');
+          return;
+        }
+
+        alert(hasil.message || 'Produk berhasil dihapus!');
+        muatProduk();
+      } catch (error) {
+        console.error('Error hapus produk:', error);
+        alert('Gagal terhubung ke server.');
+      }
+    };
+
+    // Memuat data produk saat halaman pertama kali dibuka di browser
+    muatProduk();
+  </script>
+</body>
+</html>
