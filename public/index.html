@@ -379,5 +379,250 @@
     // Memuat data produk saat halaman pertama kali dibuka di browser
     muatProduk();
   </script>
+<hr style="margin: 32px 0;">
+
+<!-- Bagian utama Menu Transaksi & Kasir Harian -->
+<section id="kasir-section">
+    <h2>Kasir & Pencatatan Transaksi Harian</h2>
+
+    <!-- Ringkasan kas real-time yang diperbarui setiap kali riwayat transaksi dimuat -->
+    <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px;">
+        <div><strong>Total Pemasukan:</strong> <span id="rekapPemasukan">Rp 0</span></div>
+        <div><strong>Total Pengeluaran:</strong> <span id="rekapPengeluaran">Rp 0</span></div>
+        <div><strong>Saldo Kas:</strong> <span id="rekapSaldo">Rp 0</span></div>
+    </div>
+
+    <!-- Tombol cepat (quick preset) untuk mempercepat pengisian form sesuai skenario harian -->
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
+        <button type="button" data-preset="penjualan">+ Penjualan</button>
+        <button type="button" data-preset="kulakan">+ Kulakan</button>
+        <button type="button" data-preset="operasional">+ Biaya Operasional (Bensin / Tray)</button>
+        <button type="button" data-preset="pecah">+ Telur Pecah / Rugi</button>
+    </div>
+
+    <!-- Form input transaksi harian -->
+    <form id="formTransaksi" style="display: grid; gap: 10px; max-width: 520px; margin-bottom: 24px;">
+        <label>
+            Jenis Transaksi
+            <!-- Nilai option disamakan dengan ENUM('Pemasukan','Pengeluaran') di database -->
+            <select id="jenisTransaksi" required>
+                <option value="Pemasukan">Pemasukan</option>
+                <option value="Pengeluaran">Pengeluaran</option>
+            </select>
+        </label>
+
+        <label>
+            Kategori
+            <input type="text" id="kategoriTransaksi" placeholder="Contoh: Penjualan, Kulakan, Bensin, Tray, Telur Pecah" required>
+        </label>
+
+        <label>
+            Produk Telur (Opsional untuk update stok)
+            <select id="produkTransaksi">
+                <option value="">-- Tanpa pilih produk --</option>
+            </select>
+        </label>
+
+        <label id="wrapQty">
+            Jumlah / Qty Produk (Opsional)
+            <input type="number" id="qtyTransaksi" min="0" step="any" value="0">
+        </label>
+
+        <label>
+            Total Nominal (Rp)
+            <input type="number" id="nominalTransaksi" min="1" step="any" placeholder="Contoh: 45000" required>
+        </label>
+
+        <label>
+            Keterangan
+            <input type="text" id="keteranganTransaksi" placeholder="Catatan tambahan (opsional)">
+        </label>
+
+        <button type="submit">Catat Transaksi</button>
+    </form>
+
+    <!-- Tabel riwayat transaksi yang ter-update secara real-time -->
+    <h3>Riwayat Transaksi</h3>
+    <table border="1" cellpadding="6" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th>No</th>
+                <th>Tanggal</th>
+                <th>Jenis</th>
+                <th>Kategori</th>
+                <th>Nominal</th>
+                <th>Keterangan</th>
+            </tr>
+        </thead>
+        <tbody id="tabelTransaksi">
+            <tr><td colspan="7">Belum ada transaksi.</td></tr>
+        </tbody>
+    </table>
+</section>
+
+<script>
+// Dibungkus IIFE agar variabel lokal di bagian kasir tidak bentrok dengan skrip katalog produk
+(function () {
+    // Referensi elemen DOM pada form dan tabel transaksi
+    const formTrx = document.getElementById('formTransaksi');
+    const jenisEl = document.getElementById('jenisTransaksi');
+    const kategoriEl = document.getElementById('kategoriTransaksi');
+    const produkEl = document.getElementById('produkTransaksi');
+    const qtyEl = document.getElementById('qtyTransaksi');
+    const nominalEl = document.getElementById('nominalTransaksi');
+    const keteranganEl = document.getElementById('keteranganTransaksi');
+    const tbodyTrx = document.getElementById('tabelTransaksi');
+
+    // Format angka menjadi format mata uang Rupiah Indonesia
+    const fmtRp = (angka) => 'Rp ' + (Number(angka) || 0).toLocaleString('id-ID');
+
+    // Manajemen state form jika kategori biaya operasional (bensin/tray), reset qty ke 0
+    function aturStateForm() {
+        const kat = kategoriEl.value.toLowerCase();
+        if (kat.includes('bensin') || kat.includes('tray') || kat.includes('operasional')) {
+            qtyEl.value = 0;
+        }
+    }
+
+    // Event listener untuk setiap tombol cepat (preset)
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const preset = btn.getAttribute('data-preset');
+
+            if (preset === 'penjualan') {
+                jenisEl.value = 'Pemasukan';
+                kategoriEl.value = 'Penjualan';
+                keteranganEl.value = 'Penjualan telur harian';
+            } else if (preset === 'kulakan') {
+                jenisEl.value = 'Pengeluaran';
+                kategoriEl.value = 'Kulakan';
+                keteranganEl.value = 'Kulakan stok telur';
+            } else if (preset === 'operasional') {
+                jenisEl.value = 'Pengeluaran';
+                kategoriEl.value = 'Biaya Operasional';
+                keteranganEl.value = 'Bensin / Tray';
+                qtyEl.value = 0;
+            } else if (preset === 'pecah') {
+                jenisEl.value = 'Pengeluaran';
+                kategoriEl.value = 'Telur Pecah';
+                keteranganEl.value = 'Kerugian telur pecah';
+            }
+
+            aturStateForm();
+            nominalEl.focus(); // Arahkan kursor langsung ke nominal agar lebih cepat diinput
+        });
+    });
+
+    // Mengisi pilihan produk di dropdown kasir berdasarkan data terbaru dari /api/produk
+    async function muatDropdownProduk() {
+        try {
+            const res = await fetch('/api/produk');
+            if (!res.ok) return;
+            const list = await res.json();
+
+            const currentVal = produkEl.value;
+            produkEl.innerHTML = '<option value="">-- Tanpa pilih produk --</option>';
+
+            list.forEach((p) => {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = `${p.nama_produk} (Stok: ${p.stok})`;
+                produkEl.appendChild(opt);
+            });
+
+            if (currentVal) produkEl.value = currentVal;
+        } catch (_) {}
+    }
+
+    // Mengambil riwayat transaksi & rekap kas dari backend lalu merender ulang tabel
+    async function muatTransaksi() {
+        try {
+            const res = await fetch('/api/transaksi');
+            const dataJson = await res.json();
+            if (!res.ok) throw new Error(dataJson.error || 'Gagal memuat transaksi');
+
+            const rows = dataJson.data || [];
+            const rekap = dataJson.rekap || { pemasukan: 0, pengeluaran: 0, saldo: 0 };
+
+            // Update tampilan angka ringkasan kas
+            document.getElementById('rekapPemasukan').textContent = fmtRp(rekap.pemasukan);
+            document.getElementById('rekapPengeluaran').textContent = fmtRp(rekap.pengeluaran);
+            document.getElementById('rekapSaldo').textContent = fmtRp(rekap.saldo);
+
+            if (!rows.length) {
+                tbodyTrx.innerHTML = '<tr><td colspan="7">Belum ada transaksi.</td></tr>';
+                return;
+            }
+
+            // Render baris riwayat transaksi
+            tbodyTrx.innerHTML = rows.map((t, idx) => `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td>${t.tanggal ? new Date(t.tanggal).toLocaleString('id-ID') : '-'}</td>
+                    <td>${t.jenis_transaksi}</td>
+                    <td>${t.kategori}</td>
+                    <td>${fmtRp(t.total_nominal)}</td>
+                    <td>${t.keterangan || '-'}</td>
+                </tr>
+            `).join('');
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    // Menangani pengiriman form saat tombol "Catat Transaksi" diklik
+    formTrx.addEventListener('submit', async (e) => {
+        e.preventDefault(); // Mencegah halaman me-reload penuh
+
+        const nominal = Number(nominalEl.value);
+
+        // Validasi input di sisi klien sebelum kirim ke server
+        if (!kategoriEl.value.trim()) {
+            alert('Kategori wajib diisi.');
+            return;
+        }
+        if (!Number.isFinite(nominal) || nominal <= 0) {
+            alert('Nominal harus lebih dari 0.');
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/transaksi', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    jenis_transaksi: jenisEl.value,
+                    kategori: kategoriEl.value.trim(),
+                    total_nominal: nominal,
+                    keterangan: keteranganEl.value.trim(),
+                    produk_id: produkEl.value || null,
+                    qty: Number(qtyEl.value) || 0
+                })
+            });
+
+            const hasil = await res.json();
+            if (!res.ok) throw new Error(hasil.error || 'Gagal menyimpan transaksi');
+
+            alert('Transaksi berhasil dicatat!');
+
+            // Reset field input tertentu setelah berhasil disimpan
+            nominalEl.value = '';
+            keteranganEl.value = '';
+            qtyEl.value = 0;
+
+            // Segarkan riwayat transaksi, dropdown stok, dan tabel katalog produk secara real-time
+            await muatTransaksi();
+            await muatDropdownProduk();
+            if (typeof muatProduk === 'function') muatProduk();
+        } catch (err) {
+            alert(err.message);
+        }
+    });
+
+    // Muat data awal saat halaman pertama kali dibuka
+    muatDropdownProduk();
+    muatTransaksi();
+})();
+</script>
 </body>
 </html>
